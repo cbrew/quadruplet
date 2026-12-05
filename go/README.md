@@ -2,8 +2,11 @@
 
 A Go port of quadruplet's feature-based chart parser: feature structures
 with lambda-calculus semantics, their unification, the grammar notations,
-and the chart parser. It reproduces the Kotlin implementation's output
-exactly on the test grammars (see [Testing](#testing)).
+and the chart parser. On six of the Kotlin test grammars and on the MASC
+benchmark it reproduces the Kotlin implementation's output, as far as the
+golden files record it; it does not have the Kotlin version's DRT notation
+or its Cooper storage retrieval, and cannot load the two DRT grammars
+([Testing](#testing) says what is compared and what is not).
 
 ```bash
 cd go
@@ -149,6 +152,10 @@ run again.
 
 ## Differences from the Kotlin version
 
+* **No DRT and no Cooper storage.** The Kotlin version's DRT notation and
+  terms, and its storage retrieval, were added after the port and are not
+  in it. `drt.fcfg` and `drt-storage.fcfg` do not load
+  (see [Testing](#testing)).
 * **Parsers are strict.** They are hand-written recursive descent following
   the ANTLR grammars token for token, but they report any syntax error or
   leftover input where ANTLR would recover or stop early.
@@ -183,6 +190,57 @@ To regenerate them after changing the inputs (`*.in`) or the Kotlin code:
 ```bash
 mvn test -Dtest=GoldenDumpTest -Dgolden.dir=$PWD/go/testdata/golden
 ```
+
+### What the comparison covers
+
+The six grammars are `demo.fcfg`, `patio.fcfg`, `sem2.fcfg`, `tiny.cfg`,
+`tiny2.cfg` and `alternatives.fcfg`; the seventh is the MASC grammar,
+`masc/masc.fcfg`, on its 299 sample sentences. Each of the three ways of
+filling a chart (`Parse`, `ParseParallel` with one worker and with four) has
+to match. What is compared, as strings that must be equal:
+
+* **Notation.** Each logic expression and feature term as printed after
+  parsing, and each logic expression again after normalizing; each grammar's
+  rules and lexical entries, raw and normalized, in the order Kotlin lists
+  them. Where ANTLR reports a syntax error or leaves input unread (5 of the
+  logic expressions, 4 of the 36 feature terms), the golden file records
+  only `ERROR` and the Go parser has only to fail.
+* **Unification.** The result of unifying each of 39 pairs of feature
+  terms, or that it fails.
+* **Charts.** For each of the 31 sentences, the numbers of complete and
+  partial edges, of solutions and of trees; the solutions' categories; and
+  up to 20 trees for each solution. Solutions and trees are sorted before
+  they are compared, so the order in which a chart yields them is not
+  checked. No sentence there has more than 8 trees, so none is cut off at
+  20.
+* **MASC.** For each sentence, the numbers of complete and partial edges,
+  of `Top` readings and of trees under them, and the readings. The readings
+  are printed by `term.Pretty` on this side and `pretty()` on the Kotlin
+  side, which sort conjuncts, and are then sorted: the order of a reading's
+  conjuncts depends on the order of the agenda, and is not compared.
+* **`TreeGrammar`.** Edge and tree counts for 1 to 20 words.
+
+`Box` and `Empty` print in Kotlin with an object hash, which
+`GoldenDumpTest` rewrites to `☐` and `∅` before writing the files.
+
+What is not compared:
+
+* **`drt.fcfg` and `drt-storage.fcfg`.** The Go port has no DRT: no
+  `%semantics drt` directive, no DRS boxes in the notation, no `Drs` terms.
+  Loading either grammar fails with a syntax error at the directive. The
+  Kotlin tests for them (`DrtGrammarTest`) have no counterpart here.
+* **`storage.fcfg`.** It loads, and its charts can be built, but no golden
+  file covers it, and the Go port has no Cooper storage retrieval
+  (`CooperStorage.kt`), so it cannot turn a core and a store into readings.
+  One sentence checked by hand ("every girl chases a dog") gave the same
+  edge counts and the same solution, core and store, as Kotlin.
+* **The order of results**, as above: of solutions, of trees, and of
+  conjuncts in MASC readings.
+* **The command line's output.** `cmd/quadruplet` prints trees and
+  summaries in its own format, which is not Kotlin's.
+
+As of December 2026 the committed golden files are byte for byte what
+`GoldenDumpTest` writes from the Kotlin code.
 
 There are also property tests comparing the sharing versions of `Shift`,
 `QShift`, `PlaceBoxes`, `SubstBoxes`, quantifier binding and one-pass beta
